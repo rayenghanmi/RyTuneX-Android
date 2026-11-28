@@ -14,7 +14,7 @@ on:
         default: ''
         type: string
       custom_notes:
-        description: 'Custom Release Notes / Changelog (Optional). Leave empty to auto-generate from Git commit log'
+        description: 'Custom Release Notes (Optional). Leave empty to extract from CHANGELOG.md'
         required: false
         default: ''
         type: string
@@ -72,7 +72,7 @@ jobs:
           echo "Determined Tag: $TAG"
           echo "Determined Title: $TITLE"
 
-      - name: Generate Changelog and Release Notes
+      - name: Extract Release Notes from CHANGELOG.md
         shell: bash
         env:
           CUSTOM_NOTES: ${{ inputs.custom_notes }}
@@ -80,32 +80,58 @@ jobs:
           if [ -n "$CUSTOM_NOTES" ]; then
             printf '%s\n' "$CUSTOM_NOTES" > release_notes.md
           else
-            echo "## $TITLE" > release_notes.md
-            echo "" >> release_notes.md
+            python3 - <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
 
-            # Find the previous tag reachable from HEAD
-            PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+          changelog_path = Path("CHANGELOG.md")
+          if not changelog_path.is_file():
+              print("::error::CHANGELOG.md not found in repository root.", file=sys.stderr)
+              sys.exit(1)
 
-            if [ -n "$PREV_TAG" ]; then
-              echo "### Changes since $PREV_TAG" >> release_notes.md
-              echo "" >> release_notes.md
-              git log --no-merges --pretty=format:"- %s (%h)" "$PREV_TAG..HEAD" \
-                | sed -E 's/^- (feat|fix|chore|docs|refactor|perf|style|test)(\([^)]+\))?:[[:space:]]*/- /I' \
-                >> release_notes.md
-            else
-              echo "### Changes" >> release_notes.md
-              echo "" >> release_notes.md
-              git log --no-merges --pretty=format:"- %s (%h)" -n 30 \
-                | sed -E 's/^- (feat|fix|chore|docs|refactor|perf|style|test)(\([^)]+\))?:[[:space:]]*/- /I' \
-                >> release_notes.md
-            fi
+          tag = os.environ["TAG"].strip()
+          version_no_v = tag[1:] if tag.lower().startswith("v") else tag
+          heading_re = re.compile(
+              rf"^##\s+\[?v?{re.escape(version_no_v)}\]?(?:\s+-\s+.*)?\s*$",
+              re.IGNORECASE,
+          )
+          next_heading_re = re.compile(r"^##\s+")
 
-            echo "" >> release_notes.md
-            echo "---" >> release_notes.md
-            echo "### Requirements" >> release_notes.md
-            echo "- Android 8.0 (API 26) through Android 16+ (API 36)" >> release_notes.md
-            echo "- Privileged operations require [Shizuku](https://shizuku.rikka.app/) (ADB UID 2000, no root required) or root" >> release_notes.md
+          lines = changelog_path.read_text(encoding="utf-8").splitlines()
+          capturing = False
+          captured = []
+
+          for line in lines:
+              if not capturing:
+                  if heading_re.match(line):
+                      capturing = True
+              else:
+                  if next_heading_re.match(line):
+                      break
+                  captured.append(line)
+
+          if not capturing:
+              print(f"::error::Version '{tag}' was not found in CHANGELOG.md.", file=sys.stderr)
+              sys.exit(1)
+
+          # Trim leading/trailing blank lines and section divider lines (---)
+          while captured and (not captured[0].strip() or captured[0].strip() == "---"):
+              captured.pop(0)
+          while captured and (not captured[-1].strip() or captured[-1].strip() == "---"):
+              captured.pop()
+
+          if not captured:
+              print(f"::error::Changelog section for '{tag}' in CHANGELOG.md is empty.", file=sys.stderr)
+              sys.exit(1)
+
+          Path("release_notes.md").write_text("\n".join(captured) + "\n", encoding="utf-8")
+          PY
           fi
+
+          echo "--- Extracted release_notes.md ---"
+          cat release_notes.md
 
       - name: Decode Release Keystore
         shell: bash
@@ -137,12 +163,6 @@ jobs:
           cd dist
           sha256sum "RyTuneX-Android-${TAG}.apk" > SHA256SUMS.txt
           cd ..
-
-          echo "" >> release_notes.md
-          echo "### Checksums (SHA-256)" >> release_notes.md
-          echo '```' >> release_notes.md
-          cat dist/SHA256SUMS.txt >> release_notes.md
-          echo '```' >> release_notes.md
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
