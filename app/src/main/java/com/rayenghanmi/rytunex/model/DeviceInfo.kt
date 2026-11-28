@@ -31,13 +31,15 @@ data class MemoryInfo(
     val totalRamBytes: Long = 0L,
     val availRamBytes: Long = 0L,
     val zramTotalKb: Long = 0L,
-    val zramUsedKb: Long = 0L
+    val zramUsedKb: Long = 0L,
+    val pageSizeKb: Int = 4
 ) {
     val usedRamBytes: Long get() = (totalRamBytes - availRamBytes).coerceAtLeast(0L)
     val usedPercent: Float get() = if (totalRamBytes > 0) (usedRamBytes.toFloat() / totalRamBytes.toFloat()) * 100f else 0f
     val totalGbFormatted: String get() = String.format("%.1f GB", totalRamBytes / (1024.0 * 1024.0 * 1024.0))
     val usedGbFormatted: String get() = String.format("%.1f GB", usedRamBytes / (1024.0 * 1024.0 * 1024.0))
     val freeGbFormatted: String get() = String.format("%.1f GB", availRamBytes / (1024.0 * 1024.0 * 1024.0))
+    val pageSizeFormatted: String get() = if (pageSizeKb >= 16) "16 KB (High-Performance)" else "4 KB (Standard)"
 }
 
 data class BatteryInfo(

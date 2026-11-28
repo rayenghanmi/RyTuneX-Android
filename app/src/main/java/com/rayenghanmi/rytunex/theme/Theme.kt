@@ -55,24 +55,25 @@ fun accentSeed(context: Context, accentColor: AccentColor): Color = when (accent
 fun RyTuneXTheme(
     accentColor: AccentColor = AccentColor.Pink,
     themeMode: AppThemeMode = AppThemeMode.System,
+    isAmoled: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val systemDarkTheme = isSystemInDarkTheme()
-    val darkTheme = when (themeMode) {
+    val darkTheme = if (isAmoled) true else when (themeMode) {
         AppThemeMode.System -> systemDarkTheme
         AppThemeMode.Light -> false
         AppThemeMode.Dark -> true
     }
 
-    val colors: ColorScheme = if (accentColor == AccentColor.Dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val baseColors: ColorScheme = if (accentColor == AccentColor.Dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         val seed = accentSeed(context, accentColor)
         val generatedColors = rememberDynamicColorScheme(
             seedColor = seed,
             isDark = darkTheme,
-            isAmoled = false,
+            isAmoled = isAmoled && darkTheme,
             style = PaletteStyle.TonalSpot,
         )
         if (darkTheme) {
@@ -82,6 +83,20 @@ fun RyTuneXTheme(
                 onSurfaceVariant = lerp(generatedColors.surface, generatedColors.onSurface, 0.8f),
             )
         }
+    }
+
+    val colors: ColorScheme = if (darkTheme && isAmoled) {
+        baseColors.copy(
+            surface = Color.Black,
+            background = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF070707),
+            surfaceContainer = Color(0xFF0F0F0F),
+            surfaceContainerHigh = Color(0xFF171717),
+            surfaceContainerHighest = Color(0xFF202020)
+        )
+    } else {
+        baseColors
     }
 
     val view = LocalView.current
@@ -117,6 +132,7 @@ fun RyTuneXTheme(
     RyTuneXTheme(
         accentColor = accent,
         themeMode = mode,
+        isAmoled = false,
         content = content
     )
 }

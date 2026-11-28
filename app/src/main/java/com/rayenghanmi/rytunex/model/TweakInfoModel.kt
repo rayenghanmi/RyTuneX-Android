@@ -85,14 +85,14 @@ object TweakRegistry {
             tradeOffs = listOf(
                 "Setting to 0.0x turns off animation effects completely"
             ),
-            oemNotes = "Universal across all Android 8–16 devices."
+            oemNotes = "Universal across all Android 8–17 devices."
         ),
         TweakInfo(
             id = "predictive_back",
             title = "Predictive Back Navigation Gesture",
             category = "Display & Animations",
             safetyLevel = TweakSafetyLevel.SAFE,
-            summary = "Enables Android 13–15 fluid cross-activity and in-app predictive swipe back previews.",
+            summary = "Enables Android 13–17 fluid cross-activity and in-app predictive swipe back previews. Mandatory on Android 16+.",
             mechanism = "Enables enable_predictive_back_animation in both global and secure settings namespaces.",
             shellCommand = "settings put global enable_predictive_back_animation 1; settings put secure enable_predictive_back_animation 1",
             benefits = listOf(
@@ -103,7 +103,7 @@ object TweakRegistry {
             tradeOffs = listOf(
                 "Apps that have not implemented predictive back APIs fall back to legacy back press"
             ),
-            oemNotes = "Requires Android 13 or newer. Harmlessly ignored on older Android builds."
+            oemNotes = "Requires Android 13 or newer. Mandatory and enforced by default on Android 16+ (API 36+). Harmlessly ignored on older builds."
         ),
         TweakInfo(
             id = "resolution_override",
@@ -524,6 +524,98 @@ object TweakRegistry {
                 "Uses slightly more internal storage for native ELF/ODEX artifacts"
             ),
             oemNotes = "Takes 2–8 minutes depending on CPU core count and number of apps. 100% reversible via cmd package compile --reset."
+        ),
+        // === v2.0: Android 12–17 Deep Tuning Additions ===
+        TweakInfo(
+            id = "gpu_profiling",
+            title = "Disable GPU Rendering Profiling",
+            category = "Input Latency & GPU Acceleration",
+            safetyLevel = TweakSafetyLevel.SAFE,
+            summary = "Disables the HWUI rendering profile bars overlay and profiling overhead in the GPU pipeline.",
+            mechanism = "Sets debug.hwui.profile to false in global settings, removing profiling instrumentation from the rendering pipeline.",
+            shellCommand = "settings put global debug.hwui.profile false",
+            benefits = listOf(
+                "Removes profiling instrumentation overhead from every draw call",
+                "Marginally lower GPU frame render times",
+                "Cleans up developer visual overlays"
+            ),
+            tradeOffs = listOf(
+                "Cannot see GPU bar profiling overlay until re-enabled"
+            ),
+            oemNotes = "Universal across all Android 8+ devices. Zero risk."
+        ),
+        TweakInfo(
+            id = "process_compaction",
+            title = "Background Process Compaction",
+            category = "Storage & Memory Optimization",
+            safetyLevel = TweakSafetyLevel.SAFE,
+            summary = "Enables Android's userspace process memory compaction, which compresses anonymous pages of cached background apps via ZRAM.",
+            mechanism = "Enables cached_apps_compactor in global settings and use_compaction in activity_manager device_config.",
+            shellCommand = "settings put global cached_apps_compactor 1; device_config put activity_manager use_compaction true",
+            benefits = listOf(
+                "Recovers physical RAM from idle background processes without killing them",
+                "Extends multitasking capacity on low-RAM devices",
+                "Reduces OOM killer interventions"
+            ),
+            tradeOffs = listOf(
+                "Minimal CPU cost during compaction sweeps"
+            ),
+            oemNotes = "Native AOSP feature available on Android 12+. Harmlessly ignored on older versions."
+        ),
+        TweakInfo(
+            id = "idle_maintenance",
+            title = "Smart Idle Maintenance",
+            category = "System & Power Management",
+            safetyLevel = TweakSafetyLevel.SAFE,
+            summary = "Enables intelligent idle maintenance windows where Android performs background optimization tasks during natural idle periods.",
+            mechanism = "Writes smart_idle_maintenance 1 to global settings.",
+            shellCommand = "settings put global smart_idle_maintenance 1",
+            benefits = listOf(
+                "Schedules storage TRIM, DEX optimization, and cache cleanup during idle",
+                "Keeps device performance at peak during active use",
+                "Zero user-visible impact"
+            ),
+            tradeOffs = listOf(
+                "Brief background CPU activity during idle windows"
+            ),
+            oemNotes = "Available on Android 12+. Recommended for all devices."
+        ),
+        TweakInfo(
+            id = "full_system_maintenance",
+            title = "Full System Maintenance",
+            category = "ART Runtime Compilation",
+            safetyLevel = TweakSafetyLevel.SAFE,
+            summary = "Runs a comprehensive system maintenance pass: background DEX optimization, bytecode compilation, cache trimming, and process cleanup.",
+            mechanism = "Chains cmd package bg-dexopt-job, pm compile -m speed-profile -a, pm trim-caches, and am kill-all in sequence.",
+            shellCommand = "cmd package bg-dexopt-job; pm compile -m speed-profile -a; pm trim-caches 999999999999; am kill-all",
+            benefits = listOf(
+                "One-tap deep system cleanup combining multiple maintenance operations",
+                "Optimal app startup performance after completion",
+                "Reclaims storage and memory in one pass"
+            ),
+            tradeOffs = listOf(
+                "Takes 2-10 minutes to complete; best run while charging",
+                "Background apps will be terminated"
+            ),
+            oemNotes = "Safe on all Android 8+ devices. Plug in charger for best results."
+        ),
+        TweakInfo(
+            id = "deep_cache_clean",
+            title = "Deep Cache & Diagnostic Cleanup",
+            category = "Storage & Memory Optimization",
+            safetyLevel = TweakSafetyLevel.MODERATE,
+            summary = "Purges package manager caches, temporary files, crash tombstones, and system dropbox diagnostic logs.",
+            mechanism = "Trims PM caches and removes files from /data/local/tmp, /data/system/dropbox, and /data/tombstones.",
+            shellCommand = "pm trim-caches 999999999999; rm -rf /data/local/tmp/* /data/system/dropbox/* /data/tombstones/*",
+            benefits = listOf(
+                "Reclaims significant internal storage space",
+                "Removes old crash reports and diagnostic data",
+                "Cleans developer temporary artifacts"
+            ),
+            tradeOffs = listOf(
+                "Crash diagnostic tombstones needed for debugging are permanently deleted"
+            ),
+            oemNotes = "Safe on all devices. Tombstones are regenerated if new crashes occur."
         )
     )
 

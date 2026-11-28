@@ -48,6 +48,7 @@ object SettingsManager {
     private const val KEY_SUPPRESS_TELEMETRY = "suppress_telemetry"
     private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
     private const val KEY_INCLUDE_PRERELEASES = "include_prereleases"
+    private const val KEY_AMOLED_MODE = "amoled_mode"
 
     const val GITHUB_REPO = "rayenghanmi/RyTuneX-Android"
     val githubRepo: String get() = GITHUB_REPO
@@ -59,6 +60,9 @@ object SettingsManager {
         private set
 
     var includePreReleases by mutableStateOf(false)
+        private set
+
+    var isAmoledMode by mutableStateOf(false)
         private set
 
     var isTelemetrySuppressed by mutableStateOf(false)
@@ -119,6 +123,7 @@ object SettingsManager {
         isTelemetrySuppressed = prefs.getBoolean(KEY_SUPPRESS_TELEMETRY, false)
         autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         includePreReleases = prefs.getBoolean(KEY_INCLUDE_PRERELEASES, false)
+        isAmoledMode = prefs.getBoolean(KEY_AMOLED_MODE, false)
 
         isInitialized = true
     }
@@ -200,5 +205,11 @@ object SettingsManager {
         includePreReleases = enabled
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_INCLUDE_PRERELEASES, enabled).apply()
+    }
+
+    fun setAmoledMode(context: Context, enabled: Boolean) {
+        isAmoledMode = enabled
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_AMOLED_MODE, enabled).apply()
     }
 }

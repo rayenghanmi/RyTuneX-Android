@@ -176,11 +176,28 @@ object BatteryHealthManager {
         }
 
         // 4. True Battery Health percentage
+        // Capacity-based health is the most accurate when both values are available.
+        // Some hardware SOH/ASOC registers always report 100 regardless of actual wear,
+        // so prefer the capacity ratio when it shows meaningful degradation.
+        val capacityBasedHealth: Float? = if (calculatedFullCapacity > 0 && designCapacity > 0) {
+            ((calculatedFullCapacity.toFloat() / designCapacity.toFloat()) * 100f).coerceIn(40f, 100f)
+        } else null
+
         val healthPercent: Float? = when {
-            cachedAsocHealth != null && cachedAsocHealth!! in 20f..105f -> cachedAsocHealth
-            calculatedFullCapacity > 0 && designCapacity > 0 -> {
-                ((calculatedFullCapacity.toFloat() / designCapacity.toFloat()) * 100f).coerceIn(40f, 100f)
+            // If we have both ASOC and capacity data, prefer capacity when it shows real wear
+            // (some fuel gauges report SOH=100 perpetually)
+            cachedAsocHealth != null && cachedAsocHealth!! in 20f..105f -> {
+                if (capacityBasedHealth != null && cachedAsocHealth!! >= 99f && capacityBasedHealth < 95f) {
+                    // Hardware SOH is stuck at 100 but capacity shows real degradation — use capacity
+                    capacityBasedHealth
+                } else if (capacityBasedHealth != null && cachedAsocHealth!! < 99f) {
+                    // Both are meaningful; average them for a balanced result
+                    ((cachedAsocHealth!! + capacityBasedHealth) / 2f).coerceIn(40f, 100f)
+                } else {
+                    cachedAsocHealth
+                }
             }
+            capacityBasedHealth != null -> capacityBasedHealth
             cachedCycleCount != null && cachedCycleIsHardware && cachedCycleCount!! > 0 -> {
                 (100f - (cachedCycleCount!! * 0.035f)).coerceIn(50f, 100f)
             }

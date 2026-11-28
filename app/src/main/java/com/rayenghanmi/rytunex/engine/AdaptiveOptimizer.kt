@@ -129,6 +129,10 @@ object AdaptiveOptimizer {
                 steps.add(loggingCmd())
                 checks += ProfileCheck("Error logging", "settings get global send_action_app_error 2>/dev/null", eq("0"), "0")
 
+                // v2.0: Deep GPU & process tuning for Android 12-17
+                steps.add("settings put global debug.hwui.profile false; settings put global cached_apps_compactor 1; device_config put activity_manager use_compaction true")
+                checks += ProfileCheck("GPU profiling", "settings get global debug.hwui.profile 2>/dev/null", { it.trim() == "false" || it.trim() == "null" }, "disabled")
+
                 steps.add("settings put global wifi_scan_always_enabled 1; settings put global mobile_data_always_on 1; settings delete global device_idle_constants")
                 checks += ProfileCheck("Doze", "settings get global device_idle_constants 2>/dev/null", eq("null"), "deleted")
 
@@ -165,6 +169,9 @@ object AdaptiveOptimizer {
 
                 steps.add("settings put system pointer_speed 0; settings put secure long_press_timeout 400")
                 checks += ProfileCheck("Pointer speed", "settings get system pointer_speed 2>/dev/null", { (it.trim().toIntOrNull() ?: 0) <= 1 }, "<= 1")
+
+                // v2.0: Aggressive background cleanup for battery
+                steps.add("settings put global cached_apps_compactor 1; device_config put activity_manager use_compaction true; settings put global smart_idle_maintenance 1")
 
                 steps.add(loggingCmd())
                 checks += ProfileCheck("Error logging", "settings get global send_action_app_error 2>/dev/null", eq("0"), "0")

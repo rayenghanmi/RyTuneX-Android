@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -355,7 +356,7 @@ private fun AppOpRowCard(
         "POST_NOTIFICATION" -> Icons.Rounded.Notifications
         "VIBRATE" -> Icons.Rounded.Vibration
         "GET_USAGE_STATS" -> Icons.Rounded.QueryStats
-        "PROJECT_MEDIA" -> Icons.Rounded.ScreenShare
+        "PROJECT_MEDIA" -> Icons.AutoMirrored.Rounded.ScreenShare
         else -> Icons.Rounded.Security
     }
 

@@ -93,6 +93,11 @@ fun OptimizationsScreen(
     var stayAwakeCharging by remember { mutableStateOf(cachedState?.isStayAwakeCharging ?: false) }
     var stickyBatterySaver by remember { mutableStateOf(cachedState?.isLowPowerSticky ?: false) }
     var lowPowerTrigger by remember { mutableStateOf(cachedState?.lowPowerTriggerLevel) }
+    var gpuProfilingDisabled by remember { mutableStateOf(cachedState?.isGpuProfilingDisabled ?: false) }
+    var processCompactionEnabled by remember { mutableStateOf(cachedState?.isCompactionEnabled ?: false) }
+    var idleMaintenanceEnabled by remember { mutableStateOf(cachedState?.isSmartIdleMaintenanceEnabled ?: false) }
+    var isExecutingFullMaintenance by remember { mutableStateOf(false) }
+    var isExecutingCacheClean by remember { mutableStateOf(false) }
     var inspectingTweak by remember { mutableStateOf<TweakInfo?>(null) }
 
     // Render resolution override
@@ -179,7 +184,13 @@ fun OptimizationsScreen(
                 appStandbyEnabled = state.isAppStandbyEnabled
                 stayAwakeCharging = state.isStayAwakeCharging
                 stickyBatterySaver = state.isLowPowerSticky
-                lowPowerTrigger = state.lowPowerTriggerLevel
+                        lowPowerTrigger = state.lowPowerTriggerLevel
+                gpuProfilingDisabled = state.isGpuProfilingDisabled
+                processCompactionEnabled = state.isCompactionEnabled
+                idleMaintenanceEnabled = state.isSmartIdleMaintenanceEnabled
+                gpuProfilingDisabled = state.isGpuProfilingDisabled
+                processCompactionEnabled = state.isCompactionEnabled
+                idleMaintenanceEnabled = state.isSmartIdleMaintenanceEnabled
                 nativeResolution = state.nativeResolution
                 overrideResolution = state.overrideResolution
                 selectedResolutionScale = inferResolutionScale(state)
@@ -222,7 +233,10 @@ fun OptimizationsScreen(
         appStandbyEnabled = state.isAppStandbyEnabled
         stayAwakeCharging = state.isStayAwakeCharging
         stickyBatterySaver = state.isLowPowerSticky
-        lowPowerTrigger = state.lowPowerTriggerLevel
+                lowPowerTrigger = state.lowPowerTriggerLevel
+                gpuProfilingDisabled = state.isGpuProfilingDisabled
+                processCompactionEnabled = state.isCompactionEnabled
+                idleMaintenanceEnabled = state.isSmartIdleMaintenanceEnabled
         nativeResolution = state.nativeResolution
         overrideResolution = state.overrideResolution
         selectedResolutionScale = inferResolutionScale(state)
@@ -924,6 +938,35 @@ fun OptimizationsScreen(
                         )
                     }
                 )
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+
+                GoogleSettingsRow(
+                    title = "Background Process Compaction",
+                    badge = { TweakSafetyBadge(TweakSafetyLevel.SAFE) { inspectingTweak = TweakRegistry.get("process_compaction") } },
+                    subtitle = "Compresses anonymous memory of cached background processes via AOSP ZRAM compactor (Android 12+)",
+                    icon = Icons.Rounded.Compress,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    trailingContent = {
+                        Switch(
+                            checked = processCompactionEnabled,
+                            onCheckedChange = { checked ->
+                                processCompactionEnabled = checked
+                                scope.launch {
+                                    val res = RyTuneXDeepEngine.setProcessCompaction(checked)
+                                    isLastActionSuccess = res.isSuccess
+                                    val msg = if (checked) "Background process compaction enabled" else "Process compaction disabled"
+                                    showStatusToast(msg)
+                                    onLogUpdate("[PROCESS COMPACTION]: Enabled=$checked\n${res.output}")
+                                }
+                            }
+                        )
+                    }
+                )
             }
 
             // Network & Private DNS
@@ -1311,6 +1354,35 @@ fun OptimizationsScreen(
                 )
 
                 GoogleSettingsRow(
+                    title = "Smart Idle Maintenance",
+                    badge = { TweakSafetyBadge(TweakSafetyLevel.SAFE) { inspectingTweak = TweakRegistry.get("idle_maintenance") } },
+                    subtitle = "Schedules system TRIM, DEX maintenance, and cache flushes during natural idle windows (Android 12+)",
+                    icon = Icons.Rounded.NightlightRound,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    trailingContent = {
+                        Switch(
+                            checked = idleMaintenanceEnabled,
+                            onCheckedChange = { checked ->
+                                idleMaintenanceEnabled = checked
+                                scope.launch {
+                                    val res = RyTuneXDeepEngine.setSmartIdleMaintenance(checked)
+                                    isLastActionSuccess = res.isSuccess
+                                    val msg = if (checked) "Smart idle maintenance enabled" else "Smart idle maintenance disabled"
+                                    showStatusToast(msg)
+                                    onLogUpdate("[IDLE MAINTENANCE]: Enabled=$checked\n${res.output}")
+                                }
+                            }
+                        )
+                    }
+                )
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+
+                GoogleSettingsRow(
                     title = "Stay Awake While Charging",
                     badge = { TweakSafetyBadge(TweakSafetyLevel.MODERATE) { inspectingTweak = TweakRegistry.get("stay_awake_charging") } },
                     subtitle = "Keeps the screen on while charging on AC, USB or wireless",
@@ -1584,6 +1656,59 @@ fun OptimizationsScreen(
                         }
                     }
                 )
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+
+                GoogleSettingsRow(
+                    title = "Deep Cache & Diagnostic Cleanup",
+                    badge = { TweakSafetyBadge(TweakSafetyLevel.MODERATE) { inspectingTweak = TweakRegistry.get("deep_cache_clean") } },
+                    subtitle = "Purges package manager caches, temporary files, crash tombstones, and Dropbox diagnostic logs",
+                    icon = Icons.Rounded.CleaningServices,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    bottomContent = {
+                        FilledTonalButton(
+                            onClick = {
+                                executeWithConfirmation(
+                                    title = "Deep Cache & Diagnostic Cleanup",
+                                    message = "Purge package manager caches, temporary files, crash tombstones, and Dropbox diagnostic logs?"
+                                ) {
+                                    scope.launch {
+                                        isExecutingCacheClean = true
+                                        val res = RyTuneXDeepEngine.clearAppDataCaches()
+                                        isExecutingCacheClean = false
+                                        isLastActionSuccess = res.isSuccess
+                                        val msg = if (res.isSuccess) {
+                                            res.stdout.ifBlank { "Deep cache and diagnostics purged successfully" }
+                                        } else {
+                                            "Cache clean failed: ${res.stderr.ifBlank { res.stdout }}"
+                                        }
+                                        showStatusToast(msg)
+                                        onLogUpdate("[DEEP CACHE CLEAN]: ${res.output}")
+                                    }
+                                }
+                            },
+                            enabled = !isExecutingCacheClean,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+                        ) {
+                            if (isExecutingCacheClean) {
+                                WavyLoadingIndicator(indicatorSize = 14.dp, stroke = 2.dp, amplitude = 1.dp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                if (isExecutingCacheClean) "Cleaning Caches..." else "Clean Deep Caches & Logs",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                softWrap = false,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                )
             }
 
             // ART runtime compilation
@@ -1669,6 +1794,60 @@ fun OptimizationsScreen(
                         maxLines = 1
                     )
                 }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+
+                GoogleSettingsRow(
+                    title = "Full System Maintenance",
+                    badge = { TweakSafetyBadge(TweakSafetyLevel.SAFE) { inspectingTweak = TweakRegistry.get("full_system_maintenance") } },
+                    subtitle = "One-tap combined pass: background DEX optimization, bytecode compilation, cache trims, and process cleanup",
+                    icon = Icons.Rounded.AutoFixHigh,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    bottomContent = {
+                        FilledTonalButton(
+                            onClick = {
+                                executeWithConfirmation(
+                                    title = "Full System Maintenance",
+                                    message = "Run full system maintenance? This executes background DEX optimization, bytecode speed profiling, and cache purges. May take 30-90 seconds."
+                                ) {
+                                    scope.launch {
+                                        isExecutingFullMaintenance = true
+                                        val res = RyTuneXDeepEngine.runFullSystemMaintenance()
+                                        isExecutingFullMaintenance = false
+                                        isLastActionSuccess = res.isSuccess
+                                        val msg = if (res.isSuccess) {
+                                            res.stdout.ifBlank { "Full system maintenance completed successfully" }
+                                        } else {
+                                            "System maintenance failed: ${res.stderr.ifBlank { res.stdout }}"
+                                        }
+                                        showStatusToast(msg)
+                                        onLogUpdate("[FULL SYSTEM MAINTENANCE]: ${res.output}")
+                                    }
+                                }
+                            },
+                            enabled = !isExecutingFullMaintenance,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+                        ) {
+                            if (isExecutingFullMaintenance) {
+                                WavyLoadingIndicator(indicatorSize = 14.dp, stroke = 2.dp, amplitude = 1.dp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                if (isExecutingFullMaintenance) "Running System Maintenance..." else "Run Full System Maintenance Pass",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                softWrap = false,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.navigationBarsPadding().height(130.dp))

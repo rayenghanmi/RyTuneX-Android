@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.rayenghanmi.rytunex.engine.BatteryHealthManager
 import com.rayenghanmi.rytunex.model.BatteryInfo
 import com.rayenghanmi.rytunex.theme.SemanticGreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,12 +51,28 @@ fun BatteryHealthSheet(
     var isRefreshing by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isShizukuReady) {
-        if (isShizukuReady) {
-            isRefreshing = true
+    suspend fun performRefresh(minSpinMs: Long = 0L, toastMessage: String? = null) {
+        if (isRefreshing) return
+        isRefreshing = true
+        val startMs = System.currentTimeMillis()
+        try {
             BatteryHealthManager.refreshHardwareMetrics(force = true)
             onRefresh()
+            val elapsed = System.currentTimeMillis() - startMs
+            if (minSpinMs > elapsed) {
+                delay(minSpinMs - elapsed)
+            }
+        } finally {
             isRefreshing = false
+        }
+        if (toastMessage != null) {
+            Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(isShizukuReady) {
+        if (isShizukuReady) {
+            performRefresh()
         }
     }
 
@@ -144,21 +161,27 @@ fun BatteryHealthSheet(
                 IconButton(
                     onClick = {
                         scope.launch {
-                            isRefreshing = true
-                            BatteryHealthManager.refreshHardwareMetrics(force = true)
-                            onRefresh()
-                            isRefreshing = false
-                            Toast.makeText(context, "Battery telemetry updated", Toast.LENGTH_SHORT).show()
+                            performRefresh(minSpinMs = 550L, toastMessage = "Battery telemetry updated")
                         }
                     },
                     enabled = !isRefreshing
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    if (isRefreshing) {
+                        WavyLoadingIndicator(
+                            modifier = Modifier.size(20.dp),
+                            indicatorSize = 20.dp,
+                            stroke = 2.dp,
+                            amplitude = 1.25.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 
@@ -631,21 +654,27 @@ fun BatteryHealthSheet(
                                     Button(
                                         onClick = {
                                             scope.launch {
-                                                isRefreshing = true
-                                                BatteryHealthManager.refreshHardwareMetrics(force = true)
-                                                onRefresh()
-                                                isRefreshing = false
-                                                Toast.makeText(context, "Telemetry refreshed", Toast.LENGTH_SHORT).show()
+                                                performRefresh(minSpinMs = 550L, toastMessage = "Telemetry refreshed")
                                             }
                                         },
+                                        enabled = !isRefreshing,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Refresh,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        if (isRefreshing) {
+                                            WavyLoadingIndicator(
+                                                indicatorSize = 16.dp,
+                                                stroke = 2.dp,
+                                                amplitude = 1.dp,
+                                                color = LocalContentColor.current
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Re-query Nodes", style = MaterialTheme.typography.labelMedium)
                                     }

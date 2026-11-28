@@ -40,6 +40,7 @@ import com.rayenghanmi.rytunex.model.DrainSeverity
 import com.rayenghanmi.rytunex.model.RogueDrainItem
 import com.rayenghanmi.rytunex.model.WakelockSpotterReport
 import com.rayenghanmi.rytunex.theme.SemanticGreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,17 +60,25 @@ fun WakelockSpotterSheet(
     var showRawDump by remember { mutableStateOf(false) }
     var selectedItemForDetails by remember { mutableStateOf<RogueDrainItem?>(null) }
 
-    fun refreshData() {
+    fun refreshData(minSpinMs: Long = 0L) {
         scope.launch {
             isLoading = true
-            report = if (isShizukuReady) {
-                WakelockSpotterEngine.scanWakelocksAndDrains(context)
-            } else {
-                WakelockSpotterReport(
-                    rawDump = "Privileged Shizuku connection required to inspect active CPU wake locks and alarm manager triggers."
-                )
+            val startMs = System.currentTimeMillis()
+            try {
+                report = if (isShizukuReady) {
+                    WakelockSpotterEngine.scanWakelocksAndDrains(context)
+                } else {
+                    WakelockSpotterReport(
+                        rawDump = "Privileged Shizuku connection required to inspect active CPU wake locks and alarm manager triggers."
+                    )
+                }
+                val elapsed = System.currentTimeMillis() - startMs
+                if (minSpinMs > elapsed) {
+                    delay(minSpinMs - elapsed)
+                }
+            } finally {
+                isLoading = false
             }
-            isLoading = false
         }
     }
 
@@ -148,15 +157,25 @@ fun WakelockSpotterSheet(
                 }
 
                 IconButton(
-                    onClick = { refreshData() },
+                    onClick = { refreshData(minSpinMs = 550L) },
                     enabled = !isLoading
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    if (isLoading) {
+                        WavyLoadingIndicator(
+                            modifier = Modifier.size(20.dp),
+                            indicatorSize = 20.dp,
+                            stroke = 2.dp,
+                            amplitude = 1.25.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
 

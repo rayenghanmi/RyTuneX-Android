@@ -103,21 +103,34 @@ fun SettingsScreen(
             )
 
             val isDynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            MaterialSettingsSwitchCard(
-                icon = Icons.Rounded.ColorLens,
-                title = "Material Design Dynamic Colors",
-                description = if (isDynamicColorSupported) {
-                    "Match system palette dynamically with expressive tonal elevation"
-                } else {
-                    "Dynamic colors require Android 12+ (API 31+)"
-                },
-                checked = SettingsManager.useDynamicColor && isDynamicColorSupported,
-                position = SettingsCardPosition.Single,
-                enabled = isDynamicColorSupported,
-                onCheckedChange = { enabled ->
-                    SettingsManager.setDynamicColor(context, enabled)
-                }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                MaterialSettingsSwitchCard(
+                    icon = Icons.Rounded.ColorLens,
+                    title = "Material Design Dynamic Colors",
+                    description = if (isDynamicColorSupported) {
+                        "Match system palette dynamically with expressive tonal elevation"
+                    } else {
+                        "Dynamic colors require Android 12+ (API 31+)"
+                    },
+                    checked = SettingsManager.useDynamicColor && isDynamicColorSupported,
+                    position = SettingsCardPosition.Top,
+                    enabled = isDynamicColorSupported,
+                    onCheckedChange = { enabled ->
+                        SettingsManager.setDynamicColor(context, enabled)
+                    }
+                )
+
+                MaterialSettingsSwitchCard(
+                    icon = Icons.Rounded.Brightness2,
+                    title = "Pure AMOLED Pitch Black",
+                    description = "Pure #000000 background for true pixel power shutoff on OLED displays",
+                    checked = SettingsManager.isAmoledMode,
+                    position = SettingsCardPosition.Bottom,
+                    onCheckedChange = { enabled ->
+                        SettingsManager.setAmoledMode(context, enabled)
+                    }
+                )
+            }
 
             // Telemetry & monitoring
             GoogleSectionHeader(title = "Hardware Telemetry")

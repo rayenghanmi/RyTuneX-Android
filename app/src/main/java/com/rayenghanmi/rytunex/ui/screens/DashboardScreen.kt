@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +43,9 @@ import com.rayenghanmi.rytunex.engine.AdaptiveDeviceInspector
 import com.rayenghanmi.rytunex.engine.AdaptiveOptimizer
 import com.rayenghanmi.rytunex.engine.AppUpdateManager
 import com.rayenghanmi.rytunex.engine.RyTuneXDeepEngine
+import com.rayenghanmi.rytunex.engine.OptimizationScoreEngine
 import com.rayenghanmi.rytunex.engine.SettingsManager
+import com.rayenghanmi.rytunex.engine.UadDatabaseManager
 import com.rayenghanmi.rytunex.model.DeviceInfo
 import com.rayenghanmi.rytunex.model.ProfileDeviceSpec
 import com.rayenghanmi.rytunex.model.ProfileType
@@ -81,8 +84,18 @@ fun DashboardScreen(
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showBatteryHealthSheet by remember { mutableStateOf(false) }
     var showWakelockSpotterSheet by remember { mutableStateOf(false) }
-
+    var showScoreDetailsSheet by remember { mutableStateOf(false) }
+    var isCalibrating by rememberSaveable { mutableStateOf(true) }
     var deviceInfo by remember { mutableStateOf(DeviceInfo()) }
+
+    val scoreReport = remember(deviceInfo, RyTuneXDeepEngine.cachedSystemState, UadDatabaseManager.cachedApps, isShizukuReady) {
+        OptimizationScoreEngine.calculateScore(
+            deviceInfo = deviceInfo,
+            systemState = RyTuneXDeepEngine.cachedSystemState,
+            debloatApps = UadDatabaseManager.cachedApps,
+            isShizukuReady = isShizukuReady
+        )
+    }
 
     // Live panel modes and Vulkan support drive the profile descriptions
     val profileSpec by remember(deviceInfo.display.supportedRates) {
@@ -132,6 +145,26 @@ fun DashboardScreen(
     val scrollState = rememberScrollState()
     val isScrolled by remember { derivedStateOf { scrollState.value > 60 } }
 
+    // Initial one-time calibration probe
+    LaunchedEffect(Unit) {
+        if (!isCalibrating) return@LaunchedEffect
+        if (RyTuneXDeepEngine.cachedSystemState == null) {
+            RyTuneXDeepEngine.readCurrentSystemState(forceRefresh = false)
+        }
+        if (deviceInfo.memory.totalRamBytes == 0L) {
+            deviceInfo = AdaptiveDeviceInspector.inspectFullDevice(context, isShizukuReady)
+        }
+        if (UadDatabaseManager.isScanning && (UadDatabaseManager.cachedApps?.isEmpty() != false)) {
+            val probeStart = System.currentTimeMillis()
+            while (UadDatabaseManager.isScanning && (UadDatabaseManager.cachedApps?.isEmpty() != false) && System.currentTimeMillis() - probeStart < 1200L) {
+                delay(80)
+            }
+        }
+        delay(250)
+        isCalibrating = false
+    }
+
+    // Telemetry tick loop (only runs when screen is visible)
     LaunchedEffect(isScreenVisible, isShizukuReady, SettingsManager.telemetryEnabled, SettingsManager.telemetryIntervalMs) {
         if (!isScreenVisible) return@LaunchedEffect
         if (!SettingsManager.telemetryEnabled) {
@@ -337,6 +370,13 @@ fun DashboardScreen(
                 )
             }
 
+            // Optimization Score & System Health Gauge
+            OptimizationScoreCard(
+                report = scoreReport,
+                isCalibrating = isCalibrating,
+                onClick = { showScoreDetailsSheet = true }
+            )
+
             // Real-Time Telemetry Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -386,7 +426,7 @@ fun DashboardScreen(
                 HardwareMetricTile(
                     title = "Active Memory",
                     primaryValue = "${deviceInfo.memory.usedPercent.toInt()}% Used",
-                    subtitle = "${deviceInfo.memory.usedGbFormatted} / ${deviceInfo.memory.totalGbFormatted}",
+                    subtitle = "${deviceInfo.memory.usedGbFormatted} / ${deviceInfo.memory.totalGbFormatted} • ${deviceInfo.memory.pageSizeFormatted}",
                     progress = deviceInfo.memory.usedPercent / 100f,
                     icon = Icons.Rounded.Storage,
                     animatedNumber = deviceInfo.memory.usedPercent,
@@ -965,6 +1005,61 @@ fun DashboardScreen(
             WakelockSpotterSheet(
                 isShizukuReady = isShizukuReady,
                 onDismiss = { showWakelockSpotterSheet = false }
+            )
+        }
+
+        if (showScoreDetailsSheet) {
+            OptimizationScoreDetailsSheet(
+                report = scoreReport,
+                onDismiss = { showScoreDetailsSheet = false },
+                onNavigateToOptimizations = {
+                    showScoreDetailsSheet = false
+                    onNavigateToOptimizations()
+                },
+                onNavigateToDebloat = {
+                    showScoreDetailsSheet = false
+                    onNavigateToDebloat()
+                },
+                onOpenWakelocks = {
+                    showScoreDetailsSheet = false
+                    showWakelockSpotterSheet = true
+                },
+                onOpenBattery = {
+                    showScoreDetailsSheet = false
+                    showBatteryHealthSheet = true
+                },
+                onRunRamTrim = {
+                    scope.launch {
+                        isTrimmingRam = true
+                        val res = AdaptiveOptimizer.trimMemoryCaches()
+                        isTrimmingRam = false
+                        isLastActionSuccess = res.isSuccess
+                        val msg = if (res.isSuccess) {
+                            res.stdout.ifBlank { "Runtime RAM Trimmed: Background cached processes purged" }
+                        } else {
+                            "RAM trim error: ${res.stderr.ifBlank { res.stdout }}"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        onLogUpdate("[RAM TRIM]: ${res.output}")
+                        deviceInfo = AdaptiveDeviceInspector.inspectFullDevice(context, isShizukuReady)
+                    }
+                },
+                onRunStorageTrim = {
+                    scope.launch {
+                        isTrimmingStorage = true
+                        val res = RyTuneXDeepEngine.runStorageTrim()
+                        isTrimmingStorage = false
+                        isLastActionSuccess = res.isSuccess
+                        val msg = if (res.isSuccess) {
+                            res.stdout.ifBlank { "Storage TRIM completed: Flash dirty blocks discarded" }
+                        } else {
+                            "Storage TRIM error: ${res.stderr.ifBlank { res.stdout }}"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        onLogUpdate("[FLASH STORAGE TRIM]: ${res.output}")
+                    }
+                },
+                onRequestShizuku = onRequestAuth
             )
         }
     }

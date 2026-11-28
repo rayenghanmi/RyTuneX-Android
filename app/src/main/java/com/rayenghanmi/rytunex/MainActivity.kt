@@ -46,8 +46,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Build.VERSION.SDK_INT < 35) {
+            @Suppress("DEPRECATION")
             window.isNavigationBarContrastEnforced = false
+            @Suppress("DEPRECATION")
             window.isStatusBarContrastEnforced = false
         }
         SettingsManager.init(this)
@@ -68,7 +70,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             RyTuneXTheme(
                 accentColor = SettingsManager.accentColor,
-                themeMode = SettingsManager.themeMode.toAppThemeMode()
+                themeMode = SettingsManager.themeMode.toAppThemeMode(),
+                isAmoled = SettingsManager.isAmoledMode
             ) {
                 RyTuneXApp(
                     isShizukuReady = shizukuGranted,
